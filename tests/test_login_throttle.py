@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.models.login_failure import LoginFailure
 from app.services.login_throttle import MAX_FAILURES, RETRY_AFTER_SECONDS
+from tests.helpers import bearer
 
 EMAIL, PASSWORD = "tejas@example.com", "correct-horse-battery"
 
@@ -101,3 +102,14 @@ def test_old_rows_are_purged_when_a_new_failure_is_recorded(client, session_fact
     add_old_failures(session_factory, 3)
     fail(client, 1)
     assert failures(session_factory) == 1  # the old rows are gone, the fresh one stays
+
+
+def test_deleting_the_account_removes_its_failures_only(client, session_factory, account):
+    tokens = login(client).json()
+    fail(client, 2)
+    fail(client, 1, email="other@example.com")
+
+    assert client.delete("/users/me", headers=bearer(tokens)).status_code == 204
+
+    assert failures(session_factory, EMAIL) == 0
+    assert failures(session_factory, "other@example.com") == 1
