@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import DUMMY_HASH, hash_password, verify_password
 from app.models.user import User
+from app.services.login_throttle import delete_login_failures
 
 
 class EmailAlreadyRegisteredError(Exception):
@@ -58,5 +59,7 @@ def update_user(db: Session, user: User, changes: dict) -> User:
 
 
 def delete_user(db: Session, user: User) -> None:
+    # Keyed by email with no foreign key, so the cascade does not reach these rows.
+    delete_login_failures(db, user.email)
     db.delete(user)
     db.commit()

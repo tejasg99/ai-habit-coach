@@ -38,6 +38,11 @@ def record_login_failure(db: Session, email: str, now: datetime | None = None) -
     db.commit()
 
 
-def clear_login_failures(db: Session, email: str) -> None:
+def delete_login_failures(db: Session, email: str) -> None:
+    """Does not commit, so a caller can make it part of a larger transaction."""
     db.execute(delete(LoginFailure).where(LoginFailure.email == _key(email)))
+
+
+def clear_login_failures(db: Session, email: str) -> None:
+    delete_login_failures(db, email)
     db.commit()
