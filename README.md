@@ -5,7 +5,7 @@
 A REST API for a mobile habit and fitness app. A user completes a short onboarding, an LLM generates a personalised weekly plan, and the API tracks daily completions, streaks and progress, and sends push reminders at each user's own local time.
 
 - **Live API docs (Swagger):** https://ai-habit-coach-6vmk.onrender.com/docs
-- **Mobile app:** React Native (Expo), link coming soon
+- **Mobile app:** [habitcoach-app](https://github.com/tejasg99/habitcoach-app), the React Native (Expo) client for this API. Android first; setup and build instructions are in its README
 
 > The API runs on a free tier that sleeps after about 15 minutes without traffic. The first request after a quiet period can take up to a minute.
 
@@ -13,7 +13,7 @@ A REST API for a mobile habit and fitness app. A user completes a short onboardi
 
 - Email and password auth: Argon2 password hashing, short-lived access tokens, refresh tokens
 - Onboarding profile: goal, fitness level, diet, equipment, timezone, reminder time
-- **AI plan generation**: a 7-day plan of workouts, meals and habits, validated against a strict schema before anything is saved
+- **AI plan generation**: a 7-day plan of workouts, meals and habits, validated against a strict schema before anything is saved (up to 5 generations per user in 24 hours)
 - Daily checklist, idempotent completion logging, same-day undo
 - Streaks derived from logs, and per-day progress for charts (planned vs completed)
 - Push reminders (Expo) at the user's local time, sent only if they haven't started the day; users can opt out
@@ -74,7 +74,7 @@ flowchart LR
 10. **Tests at the boundaries.** The LLM and Expo are replaced by fakes, each test gets a fresh in-memory database, and CI separately applies every migration to a real PostgreSQL, checks that models and migrations agree, and builds the Docker image.
 11. **Throttling with stated trade-offs.** Failed logins are counted per email, including emails that don't exist (no account enumeration), and blocked attempts are not counted (no permanent lockout). There is deliberately no IP-based limit: behind a proxy the client IP is spoofable, so that belongs at the network edge.
 12. **Reproducible, audited dependencies.** `requirements.in` lists what I chose; `requirements.txt` is a generated lock with every package pinned for all platforms; CI audits the pins for known vulnerabilities.
-13. **A committed API contract.** `docs/openapi.json` is exported from the app and checked by a test, so any change to the API's shape fails CI until it is regenerated and reviewed. This keeps the mobile client from breaking silently.
+13. **A committed API contract.** `docs/openapi.json` is exported from the app and checked by a test, so any change to the API's shape fails CI until it is regenerated and reviewed. The [mobile app](https://github.com/tejasg99/habitcoach-app) generates its TypeScript types from a copy of this file, which keeps the client from breaking silently.
 14. **Traceable requests.** Every request gets an ID returned in X-Request-ID and attached to every log line, and tests assert that credentials never reach the logs.
 
 ## Quick tour
@@ -108,13 +108,19 @@ python -m venv .venv
 source .venv/bin/activate          # Windows Git Bash: source .venv/Scripts/activate
 pip install -r requirements-dev.txt
 
-cp .env.example .env               # then set SECRET_KEY (the command is in the file)
+cp .env.example .env               # then set DATABASE_URL and SECRET_KEY (see below)
 docker compose up -d db            # local PostgreSQL
 alembic upgrade head
 uvicorn app.main:app --reload      # http://localhost:8000/docs
 ```
 
-If port 5432 is already taken on your machine, change the left side of the `ports` mapping in `docker-compose.yml` and the port in `DATABASE_URL` so they match.
+In `.env`, before running the migrations:
+
+- Set `DATABASE_URL` to match the `db` service in `docker-compose.yml`: its user, password and database name, on `localhost` port **5433** (the host port it publishes, chosen to avoid clashing with a local PostgreSQL on 5432). To use another port, change the left side of the `ports` mapping and `DATABASE_URL` together.
+- Set `SECRET_KEY` to the output of `python -c "import secrets; print(secrets.token_hex(32))"`.
+- Set `LLM_API_KEY` and `LLM_MODEL` if you want to generate plans.
+
+To use the mobile app against your local API, follow the [app's README](https://github.com/tejasg99/habitcoach-app#run-it). A phone or emulator can't always reach `localhost`, and for a physical device the API must listen on your network: `uvicorn app.main:app --reload --host 0.0.0.0`.
 
 To run the whole stack in containers instead: `docker compose up --build api`.
 
@@ -164,4 +170,4 @@ GitHub Actions runs four jobs on every push: tests and linting; migrations again
 - Plan generation is synchronous and can take a while. A production version would return `202 Accepted` and let the app poll a status endpoint.
 - Push tickets are handled, but delivery receipts are not yet polled to prune tokens that die after acceptance.
 - Free-tier cold starts (see the note at the top).
-- Planned next: push delivery-receipt handling, asynchronous plan generation, and the React Native client.
+- Planned next: push delivery-receipt handling and asynchronous plan generation.
